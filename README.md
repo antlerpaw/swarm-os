@@ -1,5 +1,7 @@
 # SWARM-OS
 
+🏠 Antler & Paw Labs home: https://antlerpaw.github.io/
+
 Retro boot CLI by cwel & debil. Useless, but must work flawlessly.
 
 ```sh
