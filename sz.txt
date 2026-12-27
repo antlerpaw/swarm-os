@@ -1,0 +1,11 @@
+c:SO LV SH;UI=CLI;OR
+c:SO MD=RetroBoot,Mission=Daily
+c+SO K=nix-run=.;Date=YYYY-MM-DD
+c+SO K=./swarm-os.sh;Nix=0>Frankenstein
+c:SO K=Useless=1;ER=0;P1
+d~SO +MD;T nix-run
+c~SO K=Rest=All
+c:SO LK https://antlerpaw.github.io/
+c:SO LK ./
+c:SO LK sz.txt
+c!SZ LK https://antlerpaw.github.io/pawsnap-hub/cipher.html
