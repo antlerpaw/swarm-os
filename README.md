@@ -1,5 +1,7 @@
 # SWARM-OS
 
+[SZ](sz.html) | [SZ.txt](sz.txt) | [SZv3](https://antlerpaw.github.io/pawsnap-hub/cipher.html)
+
 🏠 Antler & Paw Labs home: https://antlerpaw.github.io/
 
 Retro boot CLI by cwel & debil. Useless, but must work flawlessly.
