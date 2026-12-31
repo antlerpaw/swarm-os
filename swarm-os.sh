@@ -5,18 +5,46 @@
 set -eu
 
 usage() {
-    printf 'Usage: %s [seed|--help]\n' "$0"
+    printf 'Usage: %s [seed|doctor|--help]\n' "$0"
     printf '  seed   dowolny niepusty napis bez znakow kontrolnych (domyslnie dzisiejsza data)\n'
+    printf '  doctor sprawdza wymagane narzedzia srodowiska\n'
     printf '  --help pokazuje te pomoc; -h tez\n'
 }
 
-if [ "$#" -gt 1 ]; then
+doctor() {
+    missing=0
+    for tool in date grep cksum cut sed; do
+        if command -v "$tool" >/dev/null 2>&1; then
+            printf '[ OK ] Dostepne narzedzie: %s\n' "$tool"
+        else
+            printf '[ BLAD ] Brak wymaganego narzedzia: %s\n' "$tool" >&2
+            missing=1
+        fi
+    done
+    if [ "$missing" -eq 0 ]; then
+        printf 'Srodowisko gotowe. pex i senis moga ruszac.\n'
+        return 0
+    fi
+    printf 'Srodowisko nie jest gotowe; uzupelnij brakujace narzedzia.\n' >&2
+    return 1
+}
+
+if [ "$#" -gt 1 ] && [ "${1:-}" != doctor ]; then
     printf 'Blad: oczekiwano co najwyzej jednego argumentu.\n' >&2
     usage >&2
     exit 2
 fi
 
 case "${1:-}" in
+    doctor)
+        if [ "$#" -ne 1 ]; then
+            printf 'Blad: doctor nie przyjmuje dodatkowych argumentow.\n' >&2
+            usage >&2
+            exit 2
+        fi
+        doctor
+        exit $?
+        ;;
     --help|-h)
         usage
         exit 0

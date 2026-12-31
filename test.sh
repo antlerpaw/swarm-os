@@ -62,6 +62,47 @@ else
         fi
     done
 
+    run_case 'doctor kończy się kodem 0 w kompletnym środowisku' 0 doctor
+    if grep -q 'Srodowisko gotowe' "$tmpdir/stdout" && grep -q 'pex i senis' "$tmpdir/stdout"; then
+        pass 'doctor potwierdza gotowość i zawiera pex i senis'
+    else
+        fail 'doctor potwierdza gotowość i zawiera pex i senis'
+    fi
+    for tool in date grep cksum cut sed; do
+        if grep -q "Dostepne narzedzie: $tool" "$tmpdir/stdout"; then
+            pass "doctor raportuje narzedzie $tool"
+        else
+            fail "doctor raportuje narzedzie $tool"
+        fi
+    done
+
+    mkdir "$tmpdir/limited-path"
+    for tool in grep cksum cut sed; do
+        tool_path=$(command -v "$tool")
+        ln -s "$tool_path" "$tmpdir/limited-path/$tool"
+    done
+    set +e
+    PATH="$tmpdir/limited-path" "$target" doctor >"$tmpdir/stdout" 2>"$tmpdir/stderr"
+    doctor_status=$?
+    set -e
+    if [ "$doctor_status" -eq 1 ] && grep -q 'Brak wymaganego narzedzia: date' "$tmpdir/stderr"; then
+        pass 'doctor zwraca kod 1 i wskazuje brakujace date'
+    else
+        fail 'doctor zwraca kod 1 i wskazuje brakujace date'
+    fi
+    if grep -q 'Srodowisko nie jest gotowe' "$tmpdir/stderr"; then
+        pass 'doctor podaje podsumowanie nieudanego sprawdzenia'
+    else
+        fail 'doctor podaje podsumowanie nieudanego sprawdzenia'
+    fi
+
+    run_case 'doctor z dodatkowym argumentem konczy sie kodem 2' 2 doctor extra
+    if grep -q 'doctor nie przyjmuje dodatkowych argumentow' "$tmpdir/stderr"; then
+        pass 'bledne uzycie doctor ma jasny komunikat'
+    else
+        fail 'bledne uzycie doctor ma jasny komunikat'
+    fi
+
     run_case 'dwa argumenty kończą się kodem 2' 2 jeden dwa
     run_case 'nieznana opcja --nope kończy się kodem 2' 2 --nope
     run_case "pusty seed '' kończy się kodem 2" 2 ''
