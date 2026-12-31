@@ -12,6 +12,8 @@ Retro boot CLI by cwel & debil. Useless, but must work flawlessly.
 nix run .            # mission for today
 nix run . -- 2026-12-25
 ./swarm-os.sh        # no Nix? Frankenstein mode
+./swarm-os.sh --help # usage
+./test.sh            # CLI tests
 ```
 
 TODO (debil dept.): add missions, verify `nix run .`.

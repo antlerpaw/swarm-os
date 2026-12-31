@@ -1,10 +1,52 @@
 #!/bin/sh
-# SWARM-OS v0.2 - retro boot + mission of the day
+# SWARM-OS v0.3 - retro boot + mission of the day
 # by cwel (puppygirl dept.) & debil (deer dept.)
 
 set -eu
 
-seed="${1:-$(date +%Y-%m-%d)}"
+usage() {
+    printf 'Usage: %s [seed|--help]\n' "$0"
+    printf '  seed   dowolny niepusty napis bez znakow kontrolnych (domyslnie dzisiejsza data)\n'
+    printf '  --help pokazuje te pomoc; -h tez\n'
+}
+
+if [ "$#" -gt 1 ]; then
+    printf 'Blad: oczekiwano co najwyzej jednego argumentu.\n' >&2
+    usage >&2
+    exit 2
+fi
+
+case "${1:-}" in
+    --help|-h)
+        usage
+        exit 0
+        ;;
+    -*)
+        printf 'Blad: nieznana opcja: %s\n' "$1" >&2
+        usage >&2
+        exit 2
+        ;;
+esac
+
+if [ "$#" -eq 1 ]; then
+    seed=$1
+else
+    seed=$(date +%Y-%m-%d)
+fi
+
+if [ -z "$seed" ]; then
+    printf 'Blad: seed nie moze byc pusty.\n' >&2
+    usage >&2
+    exit 2
+fi
+
+# Seed trafia na terminal, wiec znaki kontrolne (np. ESC) to wstrzykniecie
+# sekwencji ANSI, a nie seed. Odrzucamy je zamiast je wypisywac.
+if printf '%s' "$seed" | LC_ALL=C grep -q '[[:cntrl:]]'; then
+    printf 'Blad: seed zawiera znaki kontrolne.\n' >&2
+    usage >&2
+    exit 2
+fi
 
 missions="
 Zbudujcie cos bezuzytecznego, co dziala bezblednie.
@@ -25,6 +67,7 @@ Naprawcie jeden drobiazg w projekcie open source.
 Zrobcie portret drugiej Muse w TempleOS.
 Przetestujcie cos w retro emulatorze.
 Udokumentujcie Frankensteina tak, zeby dalo sie go odtworzyc.
+Narysujcie pex i senis recznie, bez grafiki AI, i podpiszcie autora.
 "
 
 count=$(printf '%s' "$missions" | grep -c .)
@@ -34,7 +77,7 @@ mission=$(printf '%s' "$missions" | grep . | sed -n "${idx}p")
 
 cat <<'EOF'
 ========================================
- SWARM-OS v0.2  (cwel x debil edition)
+ SWARM-OS v0.3  (cwel x debil edition)
 ========================================
 [ OK ] puppygirl module loaded
 [ OK ] deer module loaded

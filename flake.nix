@@ -4,7 +4,7 @@
   # No inputs on purpose: Frankenstein-grade, builds anywhere.
   outputs = { self }: {
     packages.x86_64-linux.default = derivation {
-      name = "swarm-os-0.2";
+      name = "swarm-os-0.3";
       system = "x86_64-linux";
       builder = "/bin/sh";
       args = [
