@@ -127,6 +127,43 @@ EOF
     fi
     run_case 'stats odrzuca nieistniejacy katalog' 1 stats "$tmpdir/missing"
 
+    mkdir "$tmpdir/missions-overdue"
+    overdue_today=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    overdue_eight_days_ago=$(date -u -d '8 days ago' +%Y-%m-%dT%H:%M:%SZ)
+    overdue_nine_days_ago=$(date -u -d '9 days ago' +%Y-%m-%dT%H:%M:%SZ)
+    overdue_yesterday=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)
+    cat >"$tmpdir/missions-overdue/old-low.json" <<'EOF'
+{"text":"Stara misja o niskim priorytecie","status":"todo","priority":2,"created_at":"OVERDUE_EIGHT_DAYS"}
+EOF
+    cat >"$tmpdir/missions-overdue/old-high.json" <<'EOF'
+{"text":"Stara misja o wysokim priorytecie","status":"todo","priority":5,"created_at":"OVERDUE_NINE_DAYS"}
+EOF
+    cat >"$tmpdir/missions-overdue/fresh.json" <<'EOF'
+{"text":"Swieza misja","status":"todo","priority":5,"created_at":"OVERDUE_YESTERDAY"}
+EOF
+    cat >"$tmpdir/missions-overdue/done.json" <<'EOF'
+{"text":"Zakonczona misja","status":"done","priority":5,"created_at":"OVERDUE_TODAY"}
+EOF
+    sed -i "s/OVERDUE_EIGHT_DAYS/$overdue_eight_days_ago/; s/OVERDUE_NINE_DAYS/$overdue_nine_days_ago/; s/OVERDUE_YESTERDAY/$overdue_yesterday/; s/OVERDUE_TODAY/$overdue_today/" "$tmpdir/missions-overdue/"*.json
+    run_case 'overdue filtruje wiek i status oraz zwraca raport' 0 overdue "$tmpdir/missions-overdue" --days 7
+    if grep -q 'Zalegle misje (wiek >= 7 dni): 2' "$tmpdir/stdout" && grep -q '^P5 .*old-high.json' "$tmpdir/stdout" && grep -q '^P2 .*old-low.json' "$tmpdir/stdout"; then
+        pass 'overdue sortuje pilne misje wyzej i odrzuca swieze oraz zakonczone'
+    else
+        fail 'overdue sortuje pilne misje wyzej i odrzuca swieze oraz zakonczone'
+    fi
+    first_overdue=$(grep -n '^P[0-9]' "$tmpdir/stdout" | head -n 1 | cut -d: -f2-)
+    case "$first_overdue" in 'P5 '*old-high.json*) pass 'overdue ustawia najwyzszy priorytet na poczatku' ;; *) fail 'overdue ustawia najwyzszy priorytet na poczatku' ;; esac
+    run_case 'overdue eksportuje filtrowane misje jako JSON' 0 overdue "$tmpdir/missions-overdue" --days 7 --export "$tmpdir/overdue.json"
+    if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["schema"]=="swarm-os.overdue" and d["minimum_age_days"]==7 and [m["file"] for m in d["missions"]]==["old-high.json","old-low.json"]' "$tmpdir/overdue.json"; then
+        pass 'overdue JSON zawiera schemat, prog i misje w priorytetowej kolejnosci'
+    else
+        fail 'overdue JSON zawiera poprawne pola i kolejnosc'
+    fi
+    run_case 'overdue odrzuca ujemny prog' 1 overdue "$tmpdir/missions-overdue" --days -1
+    run_case 'overdue odrzuca niecaly prog' 2 overdue "$tmpdir/missions-overdue" --days nope
+    run_case 'overdue odrzuca nadmiarowe argumenty' 2 overdue "$tmpdir/missions-overdue" extra
+    run_case 'overdue odrzuca nieistniejacy katalog' 1 overdue "$tmpdir/missing"
+
     mkdir "$tmpdir/missions-add"
     SWARM_OS_MISSIONS_DIR="$tmpdir/missions-add" "$target" add 'Nowa misja pex i senis' --priority 5 >"$tmpdir/stdout" 2>"$tmpdir/stderr"
     if python3 -c 'import json,glob,sys; files=glob.glob(sys.argv[1]+"/*.json"); assert len(files)==1; d=json.load(open(files[0])); assert d["text"]=="Nowa misja pex i senis" and d["status"]=="todo" and d["priority"]==5 and d["created_at"].endswith("+00:00")' "$tmpdir/missions-add"; then

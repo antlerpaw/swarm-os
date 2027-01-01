@@ -6,6 +6,7 @@ import datetime
 import os
 import sys
 import tempfile
+import argparse
 from pathlib import Path
 
 SCHEMA = "swarm-os.missions"
@@ -230,6 +231,74 @@ def complete_mission(filename):
     print("Zakonczono misje: %s" % path)
 
 
+def overdue_report(directory=None, days=7, output=None, now=None):
+    """Raport otwartych misji starszych od progu, wedlug pilnosci."""
+    if type(days) is not int or days < 0:
+        raise InvalidSnapshot("wiek musi byc nieujemna liczba dni")
+    root = Path(directory or os.environ.get("SWARM_OS_MISSIONS_DIR", "missions"))
+    if not root.exists():
+        if root == Path("missions") and directory is None and "SWARM_OS_MISSIONS_DIR" not in os.environ:
+            files = []
+        else:
+            raise InvalidSnapshot("nie mozna znalezc katalogu misji: " + str(root))
+    elif not root.is_dir():
+        raise InvalidSnapshot("sciezka katalogu misji nie jest katalogiem: " + str(root))
+    else:
+        files = sorted(root.glob("*.json"))
+
+    current = now or datetime.datetime.now(datetime.timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=datetime.timezone.utc)
+    cutoff = current - datetime.timedelta(days=days)
+    overdue = []
+    errors = []
+    for path in files:
+        try:
+            raw = path.read_bytes()
+            if len(raw) > MAX_BYTES:
+                raise InvalidSnapshot("plik przekracza limit 65536 bajtow")
+            obj = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicates)
+            if type(obj) is not dict or not {"text", "status", "priority", "created_at"}.issubset(obj):
+                raise InvalidSnapshot("wymagane pola to text, status, priority i created_at")
+            text_value = obj["text"]
+            if not isinstance(text_value, str) or not text_value.strip() or len(text_value) > MAX_TEXT:
+                raise InvalidSnapshot("text musi byc niepustym tekstem do 240 znakow")
+            if any(ord(char) < 32 or ord(char) == 127 for char in text_value):
+                raise InvalidSnapshot("text zawiera znak sterujacy")
+            if obj["status"] not in ("todo", "done"):
+                raise InvalidSnapshot("status musi wynosic todo albo done")
+            if type(obj["priority"]) is not int or not 1 <= obj["priority"] <= 5:
+                raise InvalidSnapshot("priority musi byc liczba calkowita od 1 do 5")
+            created = _timestamp(obj["created_at"], "created_at")
+            if created > current:
+                raise InvalidSnapshot("created_at nie moze byc pozniejsze niz teraz")
+            if obj["status"] == "todo" and created <= cutoff:
+                overdue.append({"file": path.name, "text": text_value,
+                                "priority": obj["priority"], "created_at": created.isoformat(),
+                                "age_days": (current - created).total_seconds() / 86400})
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, InvalidSnapshot) as error:
+            errors.append((path.name, str(error)))
+
+    overdue.sort(key=lambda item: (-item["priority"], item["created_at"], item["file"]))
+    print("Zalegle misje (wiek >= %d dni): %d" % (days, len(overdue)))
+    for item in overdue:
+        print("P%d | %.1f dni | %s | %s" %
+              (item["priority"], item["age_days"], item["file"], item["text"]))
+    for filename, message in errors:
+        print("Blad danych misji w %s: %s" % (filename, message), file=sys.stderr)
+    if output:
+        payload = {"schema": "swarm-os.overdue", "version": 1,
+                   "minimum_age_days": days, "missions": overdue}
+        destination = Path(output)
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        except OSError as error:
+            raise InvalidSnapshot("nie mozna zapisac raportu: " + str(error)) from error
+        print("Eksport: %s" % destination)
+    return 1 if errors else 0
+
+
 def main(arguments):
     if arguments == ["export"]:
         export()
@@ -249,8 +318,18 @@ def main(arguments):
         add_mission(arguments[1], priority)
     elif len(arguments) == 2 and arguments[0] == "done":
         complete_mission(arguments[1])
+    elif arguments and arguments[0] == "overdue":
+        parser = argparse.ArgumentParser(prog="overdue", add_help=False)
+        parser.add_argument("directory", nargs="?")
+        parser.add_argument("--days", type=int, default=7)
+        parser.add_argument("--export")
+        try:
+            options = parser.parse_args(arguments[1:])
+        except SystemExit as error:
+            return int(error.code)
+        return overdue_report(options.directory, options.days, options.export)
     else:
-        print("Uzycie: mission-json.py export | import FILE | stats [KATALOG] | add TEXT [--priority 1-5] | done FILE", file=sys.stderr)
+        print("Uzycie: mission-json.py export | import FILE | stats [KATALOG] | add TEXT [--priority 1-5] | done FILE | overdue [KATALOG] [--days N] [--export FILE]", file=sys.stderr)
         return 2
     return 0
 
