@@ -62,6 +62,34 @@ else
         fi
     done
 
+    run_case 'export wypisuje poprawny JSON' 0 export
+    if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["schema"] == "swarm-os.missions" and d["version"] == 1 and len(d["missions"]) == 19' "$tmpdir/stdout"; then
+        pass 'export ma poprawny schemat i 19 misji'
+    fi
+    cp "$tmpdir/stdout" "$tmpdir/export.json"
+    run_case 'import przyjmuje eksportowany JSON' 0 import "$tmpdir/export.json"
+    if grep -q '^Zaimportowano 19 misji' "$tmpdir/stdout"; then
+        pass 'import wypisuje podsumowanie importu'
+    else
+        fail 'import wypisuje podsumowanie importu'
+    fi
+    printf '{nie-json' >"$tmpdir/bad.json"
+    run_case 'import odrzuca bledny JSON' 1 import "$tmpdir/bad.json"
+    printf '{"schema":"swarm-os.missions","version":1,"missions":[]}' >"$tmpdir/empty.json"
+    run_case 'import odrzuca pusta liste misji' 1 import "$tmpdir/empty.json"
+    printf '{"schema":"swarm-os.missions","version":1,"missions":["x"],"extra":true}' >"$tmpdir/extra.json"
+    run_case 'import odrzuca nieznane pola schematu' 1 import "$tmpdir/extra.json"
+    printf '{"schema":"swarm-os.missions","version":1,"missions":["x"],"version":1}' >"$tmpdir/duplicate.json"
+    run_case 'import odrzuca powtorzone klucze JSON' 1 import "$tmpdir/duplicate.json"
+    python3 -c 'import json,sys; json.dump({"schema":"swarm-os.missions","version":1,"missions":["x"]*101},open(sys.argv[1],"w"))' "$tmpdir/too-many.json"
+    run_case 'import odrzuca przekroczenie limitu misji' 1 import "$tmpdir/too-many.json"
+    python3 -c 'import json,sys; json.dump({"schema":"swarm-os.missions","version":1,"missions":["x"*241]},open(sys.argv[1],"w"))' "$tmpdir/too-long.json"
+    run_case 'import odrzuca tekst misji za dlugi' 1 import "$tmpdir/too-long.json"
+    head -c 65537 /dev/zero >"$tmpdir/too-large.json"
+    run_case 'import odrzuca plik ponad limit bajtow' 1 import "$tmpdir/too-large.json"
+    run_case 'import bez pliku konczy sie kodem 2' 2 import
+    run_case 'export z argumentem konczy sie kodem 2' 2 export extra
+
     run_case 'doctor kończy się kodem 0 w kompletnym środowisku' 0 doctor
     if grep -q 'Srodowisko gotowe' "$tmpdir/stdout" && grep -q 'pex i senis' "$tmpdir/stdout"; then
         pass 'doctor potwierdza gotowość i zawiera pex i senis'

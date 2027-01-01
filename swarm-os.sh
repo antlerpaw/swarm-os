@@ -5,10 +5,12 @@
 set -eu
 
 usage() {
-    printf 'Usage: %s [seed|list|doctor|--help]\n' "$0"
+    printf 'Usage: %s [seed|list|doctor|export|import FILE|--help]\n' "$0"
     printf '  seed   dowolny niepusty napis bez znakow kontrolnych (domyslnie dzisiejsza data)\n'
     printf '  list   wypisuje wszystkie misje z numerami\n'
     printf '  doctor sprawdza wymagane narzedzia srodowiska\n'
+    printf '  export wypisuje katalog misji jako zwalidowany JSON\n'
+    printf '  import FILE sprawdza JSON i wypisuje zaimportowane misje\n'
     printf '  --help pokazuje te pomoc; -h tez\n'
 }
 
@@ -29,6 +31,16 @@ doctor() {
     printf 'Srodowisko nie jest gotowe; uzupelnij brakujace narzedzia.\n' >&2
     return 1
 }
+
+if [ "${1:-}" = import ]; then
+    if [ "$#" -ne 2 ]; then
+        printf 'Blad: import wymaga dokladnie jednego pliku JSON.\n' >&2
+        usage >&2
+        exit 2
+    fi
+    script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+    exec python3 "$script_dir/mission-json.py" import "$2"
+fi
 
 if [ "$#" -gt 1 ] && [ "${1:-}" != doctor ] && [ "${1:-}" != list ]; then
     printf 'Blad: oczekiwano co najwyzej jednego argumentu.\n' >&2
@@ -53,6 +65,15 @@ case "${1:-}" in
             exit 2
         fi
         list_missions=1
+        ;;
+    export)
+        if [ "$#" -ne 1 ]; then
+            printf 'Blad: export nie przyjmuje dodatkowych argumentow.\n' >&2
+            usage >&2
+            exit 2
+        fi
+        script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+        exec python3 "$script_dir/mission-json.py" export
         ;;
     --help|-h)
         usage

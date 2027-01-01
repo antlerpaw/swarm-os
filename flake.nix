@@ -1,8 +1,9 @@
 {
   description = "SWARM-OS - retro boot CLI that rolls the swarm mission of the day";
 
-  # No inputs on purpose: Frankenstein-grade, builds anywhere.
-  outputs = { self }: {
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  outputs = { self, nixpkgs }: {
+    pkgs = import nixpkgs { system = "x86_64-linux"; };
     packages.x86_64-linux.default = derivation {
       name = "swarm-os-0.3";
       system = "x86_64-linux";
@@ -11,7 +12,8 @@
         "-c"
         ''
           mkdir -p $out/bin
-          cp ${./swarm-os.sh} $out/bin/swarm-os
+          sed 's|exec python3 |exec ${self.pkgs.python3}/bin/python3 |' ${./swarm-os.sh} > $out/bin/swarm-os
+          cp ${./mission-json.py} $out/bin/mission-json.py
           chmod +x $out/bin/swarm-os
         ''
       ];
