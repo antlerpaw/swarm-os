@@ -149,6 +149,22 @@ EOF
     else
         fail 'misje dodane przez CLI sa widoczne w stats'
     fi
+    mission_file=$(find "$tmpdir/missions-add" -name '*.json' | sort | head -n 1)
+    "$target" done "$mission_file" >"$tmpdir/stdout" 2>"$tmpdir/stderr"
+    if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"]=="done" and isinstance(d["completed_at"],str)' "$mission_file"; then
+        pass 'done oznacza misje jako zakonczona i zapisuje czas zakonczenia'
+    else
+        fail 'done zapisuje status done i completed_at'
+    fi
+    SWARM_OS_MISSIONS_DIR="$tmpdir/missions-add" "$target" stats >"$tmpdir/stdout" 2>"$tmpdir/stderr"
+    if grep -q 'Status: done=1, todo=1' "$tmpdir/stdout" && grep -q 'Sredni czas: .* (1 misji z danymi czasowymi)' "$tmpdir/stdout"; then
+        pass 'zakonczona misja trafia do statusow i sredniego czasu stats'
+    else
+        fail 'stats wykorzystuje completed_at zakonczonej misji'
+    fi
+    run_case 'done odrzuca ponowne zakonczenie misji' 1 done "$mission_file"
+    run_case 'done odrzuca brakujacy plik misji' 1 done "$tmpdir/missions-add/missing.json"
+    run_case 'done bez pliku konczy sie kodem 2' 2 done
 
     mkdir "$tmpdir/missions-broken"
     cp "$tmpdir/missions-mixed/a.json" "$tmpdir/missions-broken/valid.json"

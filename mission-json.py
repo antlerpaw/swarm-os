@@ -5,6 +5,7 @@ import json
 import datetime
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 SCHEMA = "swarm-os.missions"
@@ -186,6 +187,49 @@ def add_mission(text, priority=3, directory=None):
     print("Dodano misje: %s (priorytet %d)" % (path, priority))
 
 
+def complete_mission(filename):
+    """Oznacza lokalny rekord jako zakonczony, zachowujac atomowy zapis."""
+    path = Path(filename)
+    temporary = None
+    try:
+        raw = path.read_bytes()
+        if len(raw) > MAX_BYTES:
+            raise InvalidSnapshot("plik przekracza limit 65536 bajtow")
+        obj = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicates)
+        if type(obj) is not dict or not {"text", "status", "priority", "created_at"}.issubset(obj):
+            raise InvalidSnapshot("wymagane pola to text, status, priority i created_at")
+        if not isinstance(obj["text"], str) or not obj["text"].strip() or len(obj["text"]) > MAX_TEXT:
+            raise InvalidSnapshot("text musi byc niepustym tekstem do 240 znakow")
+        if type(obj["priority"]) is not int or not 1 <= obj["priority"] <= 5:
+            raise InvalidSnapshot("priority musi byc liczba calkowita od 1 do 5")
+        created = _timestamp(obj["created_at"], "created_at")
+        if obj["status"] == "done":
+            raise InvalidSnapshot("misja jest juz zakonczona")
+        if obj["status"] != "todo":
+            raise InvalidSnapshot("status misji musi wynosic todo")
+        completed = datetime.datetime.now(datetime.timezone.utc)
+        obj["status"] = "done"
+        obj["completed_at"] = completed.isoformat()
+        if completed < created:
+            raise InvalidSnapshot("created_at nie moze byc pozniejsze niz teraz")
+        descriptor, temporary_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+        temporary = Path(temporary_name)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as output:
+            json.dump(obj, output, ensure_ascii=False, indent=2)
+            output.write("\n")
+        os.replace(temporary, path)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, InvalidSnapshot) as error:
+        if temporary is not None:
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
+        if isinstance(error, InvalidSnapshot):
+            raise
+        raise InvalidSnapshot("nie mozna zakonczyc misji: " + str(error)) from error
+    print("Zakonczono misje: %s" % path)
+
+
 def main(arguments):
     if arguments == ["export"]:
         export()
@@ -203,8 +247,10 @@ def main(arguments):
         except ValueError:
             raise InvalidSnapshot("priorytet musi byc liczba calkowita od 1 do 5")
         add_mission(arguments[1], priority)
+    elif len(arguments) == 2 and arguments[0] == "done":
+        complete_mission(arguments[1])
     else:
-        print("Uzycie: mission-json.py export | import FILE | stats [KATALOG] | add TEXT [--priority 1-5]", file=sys.stderr)
+        print("Uzycie: mission-json.py export | import FILE | stats [KATALOG] | add TEXT [--priority 1-5] | done FILE", file=sys.stderr)
         return 2
     return 0
 

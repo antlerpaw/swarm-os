@@ -5,11 +5,12 @@
 set -eu
 
 usage() {
-    printf 'Usage: %s [seed|list|stats [KATALOG]|add TEXT [--priority 1-5]|doctor|export|import FILE|--help]\n' "$0"
+    printf 'Usage: %s [seed|list|stats [KATALOG]|add TEXT [--priority 1-5]|done FILE|doctor|export|import FILE|--help]\n' "$0"
     printf '  seed   dowolny niepusty napis bez znakow kontrolnych (domyslnie dzisiejsza data)\n'
     printf '  list   wypisuje wszystkie misje z numerami\n'
     printf '  stats  raportuje statusy, priorytety i czasy misji (opcjonalnie KATALOG)\n'
     printf '  add    zapisuje lokalna misje (opcjonalnie --priority 1-5)\n'
+    printf '  done   oznacza lokalna misje jako zakonczona (argument: plik JSON)\n'
     printf '  doctor sprawdza wymagane narzedzia srodowiska\n'
     printf '  export wypisuje katalog misji jako zwalidowany JSON\n'
     printf '  import FILE sprawdza JSON i wypisuje zaimportowane misje\n'
@@ -73,6 +74,16 @@ if [ "${1:-}" = add ]; then
         exec python3 "$script_dir/mission-json.py" add "$2"
     fi
     exec python3 "$script_dir/mission-json.py" add "$2" --priority "$4"
+fi
+
+if [ "${1:-}" = done ]; then
+    if [ "$#" -ne 2 ]; then
+        printf 'Blad: done wymaga sciezki do pliku misji JSON.\n' >&2
+        usage >&2
+        exit 2
+    fi
+    script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+    exec python3 "$script_dir/mission-json.py" done "$2"
 fi
 
 if [ "$#" -gt 1 ] && [ "${1:-}" != doctor ] && [ "${1:-}" != list ]; then
