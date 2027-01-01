@@ -2,6 +2,8 @@
 """Eksport i walidacja przenosnego katalogu misji SWARM-OS."""
 
 import json
+import datetime
+import os
 import sys
 from pathlib import Path
 
@@ -67,6 +69,82 @@ def export():
     print(json.dumps(snapshot, ensure_ascii=False, indent=2))
 
 
+def _timestamp(value, label):
+    if not isinstance(value, str):
+        raise InvalidSnapshot(label + " musi byc tekstem ISO-8601")
+    try:
+        parsed = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise InvalidSnapshot(label + " ma niepoprawny format ISO-8601") from error
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+    return parsed
+
+
+def report(directory=None):
+    """Raport lokalnego katalogu misji, jeden plik JSON na misje."""
+    root = Path(directory or os.environ.get("SWARM_OS_MISSIONS_DIR", "missions"))
+    if not root.exists():
+        if root == Path("missions") and directory is None and "SWARM_OS_MISSIONS_DIR" not in os.environ:
+            files = []
+        else:
+            raise InvalidSnapshot("nie mozna znalezc katalogu misji: " + str(root))
+    elif not root.is_dir():
+        raise InvalidSnapshot("sciezka katalogu misji nie jest katalogiem: " + str(root))
+    else:
+        files = sorted(root.glob("*.json"))
+    records = []
+    for path in files:
+        try:
+            raw = path.read_bytes()
+            if len(raw) > MAX_BYTES:
+                raise InvalidSnapshot("plik przekracza limit 65536 bajtow")
+            obj = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicates)
+            if type(obj) is not dict or not {"status", "priority", "created_at"}.issubset(obj):
+                raise InvalidSnapshot("wymagane pola to status, priority i created_at")
+            if not isinstance(obj["status"], str) or not obj["status"].strip():
+                raise InvalidSnapshot("status musi byc niepustym tekstem")
+            if type(obj["priority"]) is not int or not 1 <= obj["priority"] <= 5:
+                raise InvalidSnapshot("priority musi byc liczba calkowita od 1 do 5")
+            created = _timestamp(obj["created_at"], "created_at")
+            duration = None
+            if "duration_seconds" in obj:
+                duration = obj["duration_seconds"]
+                if type(duration) not in (int, float) or duration < 0:
+                    raise InvalidSnapshot("duration_seconds musi byc nieujemna liczba")
+            elif "completed_at" in obj:
+                completed = _timestamp(obj["completed_at"], "completed_at")
+                duration = (completed - created).total_seconds()
+                if duration < 0:
+                    raise InvalidSnapshot("completed_at nie moze byc wczesniejsze niz created_at")
+            records.append((path.name, obj["status"], obj["priority"], created, duration))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, InvalidSnapshot) as error:
+            print("Blad danych misji w %s: %s" % (path.name, error), file=sys.stderr)
+
+    print("Raport misji: %d poprawnych, %d blednych" % (len(records), len(files) - len(records)))
+    for label, index in (("Status", 1), ("Priorytet", 2)):
+        counts = {}
+        for record in records:
+            key = record[index]
+            counts[key] = counts.get(key, 0) + 1
+        print(label + ": " + (", ".join("%s=%d" % item for item in sorted(counts.items())) if counts else "brak"))
+    if records:
+        oldest = min(records, key=lambda row: row[3])
+        newest = max(records, key=lambda row: row[3])
+        print("Najstarsza misja: %s (%s)" % (oldest[0], oldest[3].isoformat()))
+        print("Najnowsza misja: %s (%s)" % (newest[0], newest[3].isoformat()))
+        durations = [row[4] for row in records if row[4] is not None]
+        if durations:
+            print("Sredni czas: %.2f s (%d misji z danymi czasowymi)" % (sum(durations) / len(durations), len(durations)))
+        else:
+            print("Sredni czas: brak danych")
+    else:
+        print("Najstarsza misja: brak")
+        print("Najnowsza misja: brak")
+        print("Sredni czas: brak danych")
+    return 1 if len(records) != len(files) else 0
+
+
 def import_file(filename):
     path = Path(filename)
     try:
@@ -90,8 +168,12 @@ def main(arguments):
         export()
     elif len(arguments) == 2 and arguments[0] == "import":
         import_file(arguments[1])
+    elif arguments == ["stats"]:
+        return report()
+    elif len(arguments) == 2 and arguments[0] == "stats":
+        return report(arguments[1])
     else:
-        print("Uzycie: mission-json.py export | import FILE", file=sys.stderr)
+        print("Uzycie: mission-json.py export | import FILE | stats [KATALOG]", file=sys.stderr)
         return 2
     return 0
 

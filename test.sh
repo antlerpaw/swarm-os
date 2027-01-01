@@ -90,6 +90,53 @@ else
     run_case 'import bez pliku konczy sie kodem 2' 2 import
     run_case 'export z argumentem konczy sie kodem 2' 2 export extra
 
+    mkdir "$tmpdir/missions-empty"
+    run_case 'stats pustego katalogu konczy sie kodem 0' 0 stats "$tmpdir/missions-empty"
+    if grep -q 'Raport misji: 0 poprawnych, 0 blednych' "$tmpdir/stdout" && grep -q 'Najstarsza misja: brak' "$tmpdir/stdout"; then
+        pass 'stats pustego katalogu pokazuje puste podsumowanie'
+    else
+        fail 'stats pustego katalogu pokazuje puste podsumowanie'
+    fi
+
+    mkdir "$tmpdir/missions-mixed"
+    cat >"$tmpdir/missions-mixed/a.json" <<'EOF'
+{"status":"todo","priority":1,"created_at":"2026-01-01T00:00:00Z","completed_at":"2026-01-01T00:01:00Z"}
+EOF
+    cat >"$tmpdir/missions-mixed/b.json" <<'EOF'
+{"status":"done","priority":3,"created_at":"2026-01-03T00:00:00Z","duration_seconds":120}
+EOF
+    cat >"$tmpdir/missions-mixed/c.json" <<'EOF'
+{"status":"todo","priority":3,"created_at":"2026-01-02T00:00:00Z"}
+EOF
+    run_case 'stats roznych statusow konczy sie kodem 0' 0 stats "$tmpdir/missions-mixed"
+    if grep -q 'Status: done=1, todo=2' "$tmpdir/stdout" && grep -q 'Priorytet: 1=1, 3=2' "$tmpdir/stdout"; then
+        pass 'stats zlicza statusy i priorytety'
+    else
+        fail 'stats zlicza statusy i priorytety'
+    fi
+    if grep -q 'Najstarsza misja: a.json' "$tmpdir/stdout" && grep -q 'Najnowsza misja: b.json' "$tmpdir/stdout" && grep -q 'Sredni czas: 90.00 s' "$tmpdir/stdout"; then
+        pass 'stats raportuje skrajne daty i sredni czas'
+    else
+        fail 'stats raportuje skrajne daty i sredni czas'
+    fi
+    run_case 'stats odrzuca nadmiarowe argumenty' 2 stats "$tmpdir/missions-mixed" extra
+    if grep -q 'stats przyjmuje co najwyzej jeden katalog' "$tmpdir/stderr"; then
+        pass 'bledne uzycie stats ma komunikat po polsku'
+    else
+        fail 'bledne uzycie stats ma komunikat po polsku'
+    fi
+    run_case 'stats odrzuca nieistniejacy katalog' 1 stats "$tmpdir/missing"
+
+    mkdir "$tmpdir/missions-broken"
+    cp "$tmpdir/missions-mixed/a.json" "$tmpdir/missions-broken/valid.json"
+    printf '{nie-json' >"$tmpdir/missions-broken/broken.json"
+    run_case 'stats wykrywa uszkodzone dane' 1 stats "$tmpdir/missions-broken"
+    if grep -q 'Raport misji: 1 poprawnych, 1 blednych' "$tmpdir/stdout" && grep -q 'Blad danych misji w broken.json' "$tmpdir/stderr"; then
+        pass 'stats raportuje poprawne rekordy i blad danych po polsku'
+    else
+        fail 'stats raportuje poprawne rekordy i blad danych po polsku'
+    fi
+
     run_case 'doctor kończy się kodem 0 w kompletnym środowisku' 0 doctor
     if grep -q 'Srodowisko gotowe' "$tmpdir/stdout" && grep -q 'pex i senis' "$tmpdir/stdout"; then
         pass 'doctor potwierdza gotowość i zawiera pex i senis'

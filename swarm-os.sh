@@ -5,9 +5,10 @@
 set -eu
 
 usage() {
-    printf 'Usage: %s [seed|list|doctor|export|import FILE|--help]\n' "$0"
+    printf 'Usage: %s [seed|list|stats [KATALOG]|doctor|export|import FILE|--help]\n' "$0"
     printf '  seed   dowolny niepusty napis bez znakow kontrolnych (domyslnie dzisiejsza data)\n'
     printf '  list   wypisuje wszystkie misje z numerami\n'
+    printf '  stats  raportuje statusy, priorytety i czasy misji (opcjonalnie KATALOG)\n'
     printf '  doctor sprawdza wymagane narzedzia srodowiska\n'
     printf '  export wypisuje katalog misji jako zwalidowany JSON\n'
     printf '  import FILE sprawdza JSON i wypisuje zaimportowane misje\n'
@@ -40,6 +41,19 @@ if [ "${1:-}" = import ]; then
     fi
     script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
     exec python3 "$script_dir/mission-json.py" import "$2"
+fi
+
+if [ "${1:-}" = stats ]; then
+    if [ "$#" -gt 2 ]; then
+        printf 'Blad: stats przyjmuje co najwyzej jeden katalog.\n' >&2
+        usage >&2
+        exit 2
+    fi
+    script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+    if [ "$#" -eq 2 ]; then
+        exec python3 "$script_dir/mission-json.py" stats "$2"
+    fi
+    exec python3 "$script_dir/mission-json.py" stats
 fi
 
 if [ "$#" -gt 1 ] && [ "${1:-}" != doctor ] && [ "${1:-}" != list ]; then
