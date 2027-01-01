@@ -103,6 +103,25 @@ else
         fail 'bledne uzycie doctor ma jasny komunikat'
     fi
 
+    run_case 'list kończy się kodem 0' 0 list
+    if grep -q '^ 1\. Zbudujcie cos bezuzytecznego' "$tmpdir/stdout" && grep -q '^[0-9][0-9]*\. Narysujcie pex i senis' "$tmpdir/stdout"; then
+        pass 'list wypisuje numerowane misje od pierwszej do ostatniej'
+    else
+        fail 'list wypisuje numerowane misje od pierwszej do ostatniej'
+    fi
+    list_count=$(wc -l <"$tmpdir/stdout" | tr -d ' ')
+    if [ "$list_count" -eq 19 ]; then
+        pass 'list wypisuje wszystkie 19 misji'
+    else
+        fail "list wypisuje wszystkie 19 misji (otrzymano $list_count)"
+    fi
+    run_case 'list z dodatkowym argumentem kończy się kodem 2' 2 list extra
+    if grep -q 'list nie przyjmuje dodatkowych argumentow' "$tmpdir/stderr"; then
+        pass 'błędne użycie list ma jasny komunikat'
+    else
+        fail 'błędne użycie list ma jasny komunikat'
+    fi
+
     run_case 'dwa argumenty kończą się kodem 2' 2 jeden dwa
     run_case 'nieznana opcja --nope kończy się kodem 2' 2 --nope
     run_case "pusty seed '' kończy się kodem 2" 2 ''

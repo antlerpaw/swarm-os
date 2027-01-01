@@ -5,8 +5,9 @@
 set -eu
 
 usage() {
-    printf 'Usage: %s [seed|doctor|--help]\n' "$0"
+    printf 'Usage: %s [seed|list|doctor|--help]\n' "$0"
     printf '  seed   dowolny niepusty napis bez znakow kontrolnych (domyslnie dzisiejsza data)\n'
+    printf '  list   wypisuje wszystkie misje z numerami\n'
     printf '  doctor sprawdza wymagane narzedzia srodowiska\n'
     printf '  --help pokazuje te pomoc; -h tez\n'
 }
@@ -29,7 +30,7 @@ doctor() {
     return 1
 }
 
-if [ "$#" -gt 1 ] && [ "${1:-}" != doctor ]; then
+if [ "$#" -gt 1 ] && [ "${1:-}" != doctor ] && [ "${1:-}" != list ]; then
     printf 'Blad: oczekiwano co najwyzej jednego argumentu.\n' >&2
     usage >&2
     exit 2
@@ -44,6 +45,14 @@ case "${1:-}" in
         fi
         doctor
         exit $?
+        ;;
+    list)
+        if [ "$#" -ne 1 ]; then
+            printf 'Blad: list nie przyjmuje dodatkowych argumentow.\n' >&2
+            usage >&2
+            exit 2
+        fi
+        list_missions=1
         ;;
     --help|-h)
         usage
@@ -97,6 +106,11 @@ Przetestujcie cos w retro emulatorze.
 Udokumentujcie Frankensteina tak, zeby dalo sie go odtworzyc.
 Narysujcie pex i senis recznie, bez grafiki AI, i podpiszcie autora.
 "
+
+if [ "${list_missions:-0}" -eq 1 ]; then
+    printf '%s\n' "$missions" | grep . | awk '{ printf "%2d. %s\n", NR, $0 }'
+    exit 0
+fi
 
 count=$(printf '%s' "$missions" | grep -c .)
 hash=$(printf '%s' "$seed" | cksum | cut -d' ' -f1)
