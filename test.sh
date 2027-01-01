@@ -127,6 +127,29 @@ EOF
     fi
     run_case 'stats odrzuca nieistniejacy katalog' 1 stats "$tmpdir/missing"
 
+    mkdir "$tmpdir/missions-add"
+    SWARM_OS_MISSIONS_DIR="$tmpdir/missions-add" "$target" add 'Nowa misja pex i senis' --priority 5 >"$tmpdir/stdout" 2>"$tmpdir/stderr"
+    if python3 -c 'import json,glob,sys; files=glob.glob(sys.argv[1]+"/*.json"); assert len(files)==1; d=json.load(open(files[0])); assert d["text"]=="Nowa misja pex i senis" and d["status"]=="todo" and d["priority"]==5 and d["created_at"].endswith("+00:00")' "$tmpdir/missions-add"; then
+        pass 'add zapisuje rekord z tekstem, statusem, priorytetem i czasem UTC'
+    else
+        fail 'add zapisuje kompletny rekord misji'
+    fi
+    SWARM_OS_MISSIONS_DIR="$tmpdir/missions-add" "$target" add 'Druga misja pex i senis' >"$tmpdir/stdout" 2>"$tmpdir/stderr"
+    if python3 -c 'import json,glob,sys; ds=[json.load(open(p)) for p in glob.glob(sys.argv[1]+"/*.json")]; assert len(ds)==2 and sorted(d["priority"] for d in ds)==[3,5]' "$tmpdir/missions-add"; then
+        pass 'add zachowuje poprzednia misje i domyslnie ustawia priorytet 3'
+    else
+        fail 'add zachowuje poprzednia misje i ustawia domyslny priorytet'
+    fi
+    run_case 'add odrzuca pusty tekst' 1 add ''
+    run_case 'add odrzuca priorytet spoza zakresu' 1 add 'Nieprawidlowy priorytet' --priority 6
+    run_case 'add odrzuca nadmiarowe argumenty' 2 add 'Tekst misji' extra
+    SWARM_OS_MISSIONS_DIR="$tmpdir/missions-add" "$target" stats >"$tmpdir/stdout" 2>"$tmpdir/stderr"
+    if grep -q 'Raport misji: 2 poprawnych, 0 blednych' "$tmpdir/stdout"; then
+        pass 'misje dodane przez CLI sa widoczne w stats'
+    else
+        fail 'misje dodane przez CLI sa widoczne w stats'
+    fi
+
     mkdir "$tmpdir/missions-broken"
     cp "$tmpdir/missions-mixed/a.json" "$tmpdir/missions-broken/valid.json"
     printf '{nie-json' >"$tmpdir/missions-broken/broken.json"

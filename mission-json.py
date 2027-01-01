@@ -163,6 +163,29 @@ def import_file(filename):
         print("%2d. %s" % (number, mission))
 
 
+def add_mission(text, priority=3, directory=None):
+    """Zapisuje nowa misje jako rekord zgodny z lokalnym raportem."""
+    if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
+        raise InvalidSnapshot("tekst misji musi miec od 1 do 240 znakow")
+    if any(ord(char) < 32 or ord(char) == 127 for char in text):
+        raise InvalidSnapshot("tekst misji zawiera znak sterujacy")
+    if type(priority) is not int or not 1 <= priority <= 5:
+        raise InvalidSnapshot("priorytet musi byc liczba calkowita od 1 do 5")
+    root = Path(directory or os.environ.get("SWARM_OS_MISSIONS_DIR", "missions"))
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        path = root / (stamp + ".json")
+        record = {"text": text, "status": "todo", "priority": priority,
+                  "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}
+        with path.open("x", encoding="utf-8") as output:
+            json.dump(record, output, ensure_ascii=False, indent=2)
+            output.write("\n")
+    except OSError as error:
+        raise InvalidSnapshot("nie mozna zapisac misji: " + str(error)) from error
+    print("Dodano misje: %s (priorytet %d)" % (path, priority))
+
+
 def main(arguments):
     if arguments == ["export"]:
         export()
@@ -172,8 +195,16 @@ def main(arguments):
         return report()
     elif len(arguments) == 2 and arguments[0] == "stats":
         return report(arguments[1])
+    elif len(arguments) == 2 and arguments[0] == "add":
+        add_mission(arguments[1])
+    elif len(arguments) == 4 and arguments[0] == "add" and arguments[2] == "--priority":
+        try:
+            priority = int(arguments[3])
+        except ValueError:
+            raise InvalidSnapshot("priorytet musi byc liczba calkowita od 1 do 5")
+        add_mission(arguments[1], priority)
     else:
-        print("Uzycie: mission-json.py export | import FILE | stats [KATALOG]", file=sys.stderr)
+        print("Uzycie: mission-json.py export | import FILE | stats [KATALOG] | add TEXT [--priority 1-5]", file=sys.stderr)
         return 2
     return 0
 

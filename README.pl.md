@@ -15,6 +15,7 @@ nix run . -- 2026-12-25
 ./swarm-os.sh export > misje.json
 ./swarm-os.sh import misje.json
 ./swarm-os.sh stats [katalog]
+./swarm-os.sh add "Misja do wykonania" --priority 4
 ```
 
 `export` zapisuje katalog misji jako JSON w schemacie `swarm-os.missions` w wersji 1.
@@ -28,6 +29,11 @@ Opcjonalne `completed_at` lub `duration_seconds` pozwala policzyc sredni czas.
 Domyslny katalog to `missions/`; mozna go nadpisac zmienna
 `SWARM_OS_MISSIONS_DIR`. Niepoprawne pliki sa wskazywane po polsku, a polecenie
 kończy się kodem 1, jeśli katalog zawiera błędne dane.
+
+`add TEXT [--priority 1-5]` zapisuje nową misję w tym samym katalogu, domyślnie
+`missions/` lub `SWARM_OS_MISSIONS_DIR`. Rekord otrzymuje status `todo` i czas UTC;
+tekst musi mieć 1–240 znaków i nie może zawierać znaków sterujących. Priorytet
+domyślnie wynosi 3. Misja jest zapisywana jako nowy plik JSON i pojawia się w `stats`.
 
 TODO (dział debila): dodać misje, zweryfikować `nix run .`.
 TODO (dział cwela): cała reszta.
