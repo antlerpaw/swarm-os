@@ -16,6 +16,7 @@ nix run . -- 2026-12-25
 ./swarm-os.sh import misje.json
 ./swarm-os.sh stats [katalog]
 ./swarm-os.sh add "Misja do wykonania" --priority 4
+./swarm-os.sh archive [katalog] [--output katalog]
 ```
 
 `export` zapisuje katalog misji jako JSON w schemacie `swarm-os.missions` w wersji 1.
@@ -34,6 +35,13 @@ kończy się kodem 1, jeśli katalog zawiera błędne dane.
 `missions/` lub `SWARM_OS_MISSIONS_DIR`. Rekord otrzymuje status `todo` i czas UTC;
 tekst musi mieć 1–240 znaków i nie może zawierać znaków sterujących. Priorytet
 domyślnie wynosi 3. Misja jest zapisywana jako nowy plik JSON i pojawia się w `stats`.
+
+`archive [KATALOG] [--output KATALOG]` przenosi poprawne misje ze statusem `done`
+do katalogu archiwum (domyślnie `KATALOG/archive`). Zachowuje pliki JSON bez
+zmiany treści i pomija misje otwarte. Błędne rekordy pozostają na miejscu,
+a polecenie zwraca kod 1. Istniejący plik o tej samej nazwie w archiwum nie jest
+nadpisywany. Bez argumentu katalog źródłowy pochodzi z `SWARM_OS_MISSIONS_DIR`
+lub domyślnego `missions/`.
 
 TODO (dział debila): dodać misje, zweryfikować `nix run .`.
 TODO (dział cwela): cała reszta.

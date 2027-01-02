@@ -5,11 +5,12 @@
 set -eu
 
 usage() {
-    printf 'Usage: %s [seed|list|stats [KATALOG]|overdue [KATALOG] [--days N] [--export FILE]|add TEXT [--priority 1-5]|done FILE|doctor|export|import FILE|--help]\n' "$0"
+    printf 'Usage: %s [seed|list|stats [KATALOG]|overdue [KATALOG] [--days N] [--export FILE]|archive [KATALOG] [--output KATALOG]|add TEXT [--priority 1-5]|done FILE|doctor|export|import FILE|--help]\n' "$0"
     printf '  seed   dowolny niepusty napis bez znakow kontrolnych (domyslnie dzisiejsza data)\n'
     printf '  list   wypisuje wszystkie misje z numerami\n'
     printf '  stats  raportuje statusy, priorytety i czasy misji (opcjonalnie KATALOG)\n'
     printf '  overdue raportuje otwarte misje starsze niz prog, od najwyzszego priorytetu\n'
+    printf '  archive przenosi zakonczone misje do katalogu archiwum\n'
     printf '  add    zapisuje lokalna misje (opcjonalnie --priority 1-5)\n'
     printf '  done   oznacza lokalna misje jako zakonczona (argument: plik JSON)\n'
     printf '  doctor sprawdza wymagane narzedzia srodowiska\n'
@@ -63,6 +64,12 @@ if [ "${1:-}" = overdue ]; then
     shift
     script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
     exec python3 "$script_dir/mission-json.py" overdue "$@"
+fi
+
+if [ "${1:-}" = archive ]; then
+    shift
+    script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+    exec python3 "$script_dir/mission-json.py" archive "$@"
 fi
 
 if [ "${1:-}" = add ]; then

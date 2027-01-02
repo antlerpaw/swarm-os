@@ -203,6 +203,35 @@ EOF
     run_case 'done odrzuca brakujacy plik misji' 1 done "$tmpdir/missions-add/missing.json"
     run_case 'done bez pliku konczy sie kodem 2' 2 done
 
+    mkdir "$tmpdir/missions-archive" "$tmpdir/archive-output"
+    cat >"$tmpdir/missions-archive/completed.json" <<'EOF'
+{"text":"Gotowa misja","status":"done","priority":4,"created_at":"2026-01-01T00:00:00Z","completed_at":"2026-01-02T00:00:00Z"}
+EOF
+    cat >"$tmpdir/missions-archive/open.json" <<'EOF'
+{"text":"Otwarta misja","status":"todo","priority":2,"created_at":"2026-01-01T00:00:00Z"}
+EOF
+    run_case 'archive przenosi zakonczone misje do wskazanego katalogu' 0 archive "$tmpdir/missions-archive" --output "$tmpdir/archive-output"
+    if [ -f "$tmpdir/archive-output/completed.json" ] && [ ! -f "$tmpdir/missions-archive/completed.json" ] && [ -f "$tmpdir/missions-archive/open.json" ]; then
+        pass 'archive przenosi done i pozostawia todo na miejscu'
+    else
+        fail 'archive przenosi done i pozostawia todo na miejscu'
+    fi
+    if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"]=="done" and d["completed_at"]=="2026-01-02T00:00:00Z"' "$tmpdir/archive-output/completed.json"; then
+        pass 'archive zachowuje rekord JSON i completed_at'
+    else
+        fail 'archive zachowuje rekord JSON i completed_at'
+    fi
+    run_case 'archive odrzuca nadmiarowe argumenty' 2 archive "$tmpdir/missions-archive" extra
+    run_case 'archive odrzuca nieistniejacy katalog' 1 archive "$tmpdir/missing-archive"
+    mkdir "$tmpdir/missions-archive-broken"
+    printf '{nie-json' >"$tmpdir/missions-archive-broken/broken.json"
+    run_case 'archive sygnalizuje bledny rekord i go zachowuje' 1 archive "$tmpdir/missions-archive-broken"
+    if [ -f "$tmpdir/missions-archive-broken/broken.json" ] && grep -q 'Blad danych misji w broken.json' "$tmpdir/stderr"; then
+        pass 'archive pozostawia bledny rekord i podaje nazwe pliku'
+    else
+        fail 'archive pozostawia bledny rekord i podaje nazwe pliku'
+    fi
+
     mkdir "$tmpdir/missions-broken"
     cp "$tmpdir/missions-mixed/a.json" "$tmpdir/missions-broken/valid.json"
     printf '{nie-json' >"$tmpdir/missions-broken/broken.json"

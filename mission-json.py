@@ -299,6 +299,51 @@ def overdue_report(directory=None, days=7, output=None, now=None):
     return 1 if errors else 0
 
 
+def archive_completed(directory=None, output=None):
+    """Atomowo przenosi poprawne rekordy done do osobnego katalogu."""
+    root = Path(directory or os.environ.get("SWARM_OS_MISSIONS_DIR", "missions"))
+    if not root.exists() or not root.is_dir():
+        raise InvalidSnapshot("nie mozna znalezc katalogu misji: " + str(root))
+    destination = Path(output) if output else root / "archive"
+    if destination.resolve() == root.resolve():
+        raise InvalidSnapshot("katalog archiwum musi byc inny niz katalog misji")
+    destination.mkdir(parents=True, exist_ok=True)
+    moved = []
+    errors = []
+    for path in sorted(root.glob("*.json")):
+        try:
+            raw = path.read_bytes()
+            if len(raw) > MAX_BYTES:
+                raise InvalidSnapshot("plik przekracza limit 65536 bajtow")
+            obj = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicates)
+            if type(obj) is not dict or not {"text", "status", "priority", "created_at"}.issubset(obj):
+                raise InvalidSnapshot("wymagane pola to text, status, priority i created_at")
+            if not isinstance(obj["text"], str) or not obj["text"].strip() or len(obj["text"]) > MAX_TEXT:
+                raise InvalidSnapshot("text musi byc niepustym tekstem do 240 znakow")
+            if obj["status"] not in ("todo", "done"):
+                raise InvalidSnapshot("status musi wynosic todo albo done")
+            if type(obj["priority"]) is not int or not 1 <= obj["priority"] <= 5:
+                raise InvalidSnapshot("priority musi byc liczba calkowita od 1 do 5")
+            _timestamp(obj["created_at"], "created_at")
+            if obj["status"] == "done":
+                if "completed_at" not in obj:
+                    raise InvalidSnapshot("zakonczona misja wymaga completed_at")
+                _timestamp(obj["completed_at"], "completed_at")
+                target = destination / path.name
+                if target.exists():
+                    raise InvalidSnapshot("plik archiwum juz istnieje: " + path.name)
+                os.replace(path, target)
+                moved.append(path.name)
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, InvalidSnapshot) as error:
+            errors.append((path.name, str(error)))
+    print("Zarchiwizowano misji: %d" % len(moved))
+    for filename in moved:
+        print("- " + filename)
+    for filename, message in errors:
+        print("Blad danych misji w %s: %s" % (filename, message), file=sys.stderr)
+    return 1 if errors else 0
+
+
 def main(arguments):
     if arguments == ["export"]:
         export()
@@ -328,8 +373,17 @@ def main(arguments):
         except SystemExit as error:
             return int(error.code)
         return overdue_report(options.directory, options.days, options.export)
+    elif arguments and arguments[0] == "archive":
+        parser = argparse.ArgumentParser(prog="archive", add_help=False)
+        parser.add_argument("directory", nargs="?")
+        parser.add_argument("--output")
+        try:
+            options = parser.parse_args(arguments[1:])
+        except SystemExit as error:
+            return int(error.code)
+        return archive_completed(options.directory, options.output)
     else:
-        print("Uzycie: mission-json.py export | import FILE | stats [KATALOG] | add TEXT [--priority 1-5] | done FILE | overdue [KATALOG] [--days N] [--export FILE]", file=sys.stderr)
+        print("Uzycie: mission-json.py export | import FILE | stats [KATALOG] | add TEXT [--priority 1-5] | done FILE | overdue [KATALOG] [--days N] [--export FILE] | archive [KATALOG] [--output KATALOG]", file=sys.stderr)
         return 2
     return 0
 
