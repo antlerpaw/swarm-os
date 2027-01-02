@@ -14,6 +14,7 @@ nix run . -- 2026-12-25
 ./swarm-os.sh        # bez Nixa? tryb Frankensteina
 ./swarm-os.sh export > misje.json
 ./swarm-os.sh import misje.json
+./swarm-os.sh queue [katalog]
 ./swarm-os.sh stats [katalog]
 ./swarm-os.sh add "Misja do wykonania" --priority 4
 ./swarm-os.sh archive [katalog] [--output katalog]
@@ -23,6 +24,12 @@ nix run . -- 2026-12-25
 `import FILE` waliduje ten format i wypisuje misje. Import przyjmuje pliki do 64 KiB,
 od 1 do 100 misji, tekst do 240 znakow na misje; odrzuca bledny UTF-8/JSON,
 powtorzone klucze i pola spoza schematu. Do tych polecen potrzebny jest Python 3.
+
+`queue [KATALOG]` pokazuje otwarte lokalne misje: najpierw wyższy priorytet,
+potem wcześniejszy czas utworzenia i nazwę pliku. Pomija zakończone misje.
+Domyślnie korzysta z `SWARM_OS_MISSIONS_DIR` lub `missions/`. Błędne rekordy
+są zgłaszane na standardowym wyjściu błędów, a kod zakończenia wynosi 1;
+poprawne misje nadal są wyświetlane.
 
 `stats [KATALOG]` podsumowuje lokalne misje zapisane jako osobne pliki JSON
 z polami `status`, `priority` (liczba 1–5) i `created_at` (data ISO-8601).

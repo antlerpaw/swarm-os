@@ -271,6 +271,49 @@ def reopen_mission(filename):
     print("Ponownie otwarto misje: %s" % path)
 
 
+def queue_report(directory=None):
+    """Pokazuje otwarte lokalne misje wedlug priorytetu i daty utworzenia."""
+    root = Path(directory or os.environ.get("SWARM_OS_MISSIONS_DIR", "missions"))
+    if not root.exists():
+        if root == Path("missions") and directory is None and "SWARM_OS_MISSIONS_DIR" not in os.environ:
+            files = []
+        else:
+            raise InvalidSnapshot("nie mozna znalezc katalogu misji: " + str(root))
+    elif not root.is_dir():
+        raise InvalidSnapshot("sciezka katalogu misji nie jest katalogiem: " + str(root))
+    else:
+        files = sorted(root.glob("*.json"))
+    records = []
+    errors = []
+    for path in files:
+        try:
+            raw = path.read_bytes()
+            if len(raw) > MAX_BYTES:
+                raise InvalidSnapshot("plik przekracza limit 65536 bajtow")
+            obj = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicates)
+            if type(obj) is not dict or not {"text", "status", "priority", "created_at"}.issubset(obj):
+                raise InvalidSnapshot("wymagane pola to text, status, priority i created_at")
+            value = obj["text"]
+            if not isinstance(value, str) or not value.strip() or len(value) > MAX_TEXT or any(ord(c) < 32 or ord(c) == 127 for c in value):
+                raise InvalidSnapshot("text musi byc niepustym tekstem do 240 znakow bez znakow sterujacych")
+            if obj["status"] not in ("todo", "done"):
+                raise InvalidSnapshot("status musi wynosic todo albo done")
+            if type(obj["priority"]) is not int or not 1 <= obj["priority"] <= 5:
+                raise InvalidSnapshot("priority musi byc liczba calkowita od 1 do 5")
+            created = _timestamp(obj["created_at"], "created_at")
+            if obj["status"] == "todo":
+                records.append((obj["priority"], created, path.name, value))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, InvalidSnapshot) as error:
+            errors.append((path.name, str(error)))
+    records.sort(key=lambda row: (-row[0], row[1], row[2]))
+    print("Otwarte misje: %d" % len(records))
+    for priority, created, filename, value in records:
+        print("P%d | %s | %s | %s" % (priority, created.isoformat(), filename, value))
+    for filename, message in errors:
+        print("Blad danych misji w %s: %s" % (filename, message), file=sys.stderr)
+    return 1 if errors else 0
+
+
 def overdue_report(directory=None, days=7, output=None, now=None):
     """Raport otwartych misji starszych od progu, wedlug pilnosci."""
     if type(days) is not int or days < 0:
@@ -405,6 +448,10 @@ def main(arguments):
         complete_mission(arguments[1])
     elif len(arguments) == 2 and arguments[0] == "reopen":
         reopen_mission(arguments[1])
+    elif arguments == ["queue"]:
+        return queue_report()
+    elif len(arguments) == 2 and arguments[0] == "queue":
+        return queue_report(arguments[1])
     elif arguments and arguments[0] == "overdue":
         parser = argparse.ArgumentParser(prog="overdue", add_help=False)
         parser.add_argument("directory", nargs="?")

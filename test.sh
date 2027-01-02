@@ -337,6 +337,29 @@ cp "$tmpdir/invalid-reopen.json" "$tmpdir/before-invalid"
 run_case 'reopen odrzuca bledna chronologie' 1 reopen "$tmpdir/invalid-reopen.json"
 if cmp -s "$tmpdir/before-invalid" "$tmpdir/invalid-reopen.json"; then pass 'bledny rekord pozostaje bez zmian'; else fail 'bledny rekord pozostaje bez zmian'; fi
 
+# Kolejka pokazuje lokalne misje pex i senis, takze przy czesciowym bledzie.
+mkdir "$tmpdir/queue"
+printf '%s\n' '{"text":"Niski","status":"todo","priority":1,"created_at":"2026-01-01T00:00:00Z"}' >"$tmpdir/queue/a.json"
+printf '%s\n' '{"text":"Wysoki","status":"todo","priority":5,"created_at":"2026-01-02T00:00:00+02:00"}' >"$tmpdir/queue/b.json"
+printf '%s\n' '{"text":"Starszy","status":"todo","priority":5,"created_at":"2026-01-01T00:00:00Z"}' >"$tmpdir/queue/c.json"
+printf '%s\n' '{"text":"Gotowy","status":"done","priority":5,"created_at":"2026-01-01"}' >"$tmpdir/queue/d.json"
+run_case 'queue pokazuje otwarte misje' 0 queue "$tmpdir/queue"
+if python3 -c 'import sys; lines=open(sys.argv[1]).read().splitlines(); assert lines[0] == "Otwarte misje: 3"; assert [line.split(" | ")[2] for line in lines[1:]] == ["c.json", "b.json", "a.json"]' "$tmpdir/stdout"; then
+    pass 'queue sortuje i pomija zakonczone misje'
+else
+    fail 'queue sortuje i pomija zakonczone misje'
+fi
+printf '%s\n' '{"text":"x","status":"todo","priority":true,"created_at":"2026-01-01"}' >"$tmpdir/queue/bad.json"
+run_case 'queue z blednym rekordem zwraca 1' 1 queue "$tmpdir/queue"
+if grep -q 'Otwarte misje: 3' "$tmpdir/stdout" && grep -q 'bad.json' "$tmpdir/stderr"; then pass 'queue zachowuje poprawne wyniki i zglasza blad'; else fail 'queue zachowuje poprawne wyniki i zglasza blad'; fi
+run_case 'queue odrzuca brakujacy katalog' 1 queue "$tmpdir/brak"
+run_case 'queue odrzuca nadmiar argumentow' 2 queue a b
+mkdir "$tmpdir/empty-queue"
+run_case 'queue obsluguje pusty katalog' 0 queue "$tmpdir/empty-queue"
+if grep -q '^Otwarte misje: 0$' "$tmpdir/stdout"; then pass 'queue podaje pusta kolejke'; else fail 'queue podaje pusta kolejke'; fi
+SWARM_OS_MISSIONS_DIR="$tmpdir/empty-queue" "$target" queue >"$tmpdir/stdout" 2>"$tmpdir/stderr" || fail 'queue korzysta ze zmiennej srodowiskowej'
+if grep -q '^Otwarte misje: 0$' "$tmpdir/stdout"; then pass 'queue korzysta ze zmiennej srodowiskowej'; else fail 'queue korzysta ze zmiennej srodowiskowej'; fi
+
 if [ "$failures" -ne 0 ]; then
     printf '%s test(ów) nie powiodło się.\n' "$failures" >&2
     exit 1
