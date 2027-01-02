@@ -114,6 +114,22 @@ EOF
     else
         fail 'stats zlicza statusy i priorytety'
     fi
+    cp "$tmpdir/stdout" "$tmpdir/stats-expected"
+    run_case '--stats raportuje wskazany katalog' 0 --stats "$tmpdir/missions-mixed"
+    if cmp -s "$tmpdir/stats-expected" "$tmpdir/stdout"; then
+        pass '--stats daje taki sam raport jak stats'
+    else
+        fail '--stats daje taki sam raport jak stats'
+    fi
+    SWARM_OS_MISSIONS_DIR="$tmpdir/missions-mixed" "$target" --stats >"$tmpdir/stdout" 2>"$tmpdir/stderr"
+    if cmp -s "$tmpdir/stats-expected" "$tmpdir/stdout"; then
+        pass '--stats korzysta z katalogu ze zmiennej srodowiska'
+    else
+        fail '--stats korzysta z katalogu ze zmiennej srodowiska'
+    fi
+    run_case '--stats odrzuca nadmiarowe argumenty' 2 --stats "$tmpdir/missions-mixed" extra
+    run_case '--stats odrzuca nieistniejacy katalog' 1 --stats "$tmpdir/missing"
+    run_case 'stats przywraca raport do dalszych kontroli' 0 stats "$tmpdir/missions-mixed"
     if grep -q 'Najstarsza misja: a.json' "$tmpdir/stdout" && grep -q 'Najnowsza misja: b.json' "$tmpdir/stdout" && grep -q 'Sredni czas: 90.00 s' "$tmpdir/stdout"; then
         pass 'stats raportuje skrajne daty i sredni czas'
     else

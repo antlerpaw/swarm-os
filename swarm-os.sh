@@ -5,11 +5,11 @@
 set -eu
 
 usage() {
-    printf 'Usage: %s [seed|list|queue [KATALOG]|stats [KATALOG]|overdue [KATALOG] [--days N] [--export FILE]|archive [KATALOG] [--output KATALOG]|add TEXT [--priority 1-5]|done FILE|reopen FILE|doctor|export|import FILE|--help]\n' "$0"
+    printf 'Usage: %s [seed|list|queue [KATALOG]|stats [KATALOG]|--stats [KATALOG]|overdue [KATALOG] [--days N] [--export FILE]|archive [KATALOG] [--output KATALOG]|add TEXT [--priority 1-5]|done FILE|reopen FILE|doctor|export|import FILE|--help]\n' "$0"
     printf '  seed   dowolny niepusty napis bez znakow kontrolnych (domyslnie dzisiejsza data)\n'
     printf '  list   wypisuje wszystkie misje z numerami\n'
     printf '  queue  pokazuje otwarte lokalne misje wedlug priorytetu\n'
-    printf '  stats  raportuje statusy, priorytety i czasy misji (opcjonalnie KATALOG)\n'
+    printf '  stats, --stats  raportuje statusy, priorytety i czasy misji (opcjonalnie KATALOG)\n'
     printf '  overdue raportuje otwarte misje starsze niz prog, od najwyzszego priorytetu\n'
     printf '  archive przenosi zakonczone misje do katalogu archiwum\n'
     printf '  add    zapisuje lokalna misje (opcjonalnie --priority 1-5)\n'
@@ -59,7 +59,7 @@ if [ "${1:-}" = queue ]; then
     exec python3 "$script_dir/mission-json.py" queue "$@"
 fi
 
-if [ "${1:-}" = stats ]; then
+if [ "${1:-}" = stats ] || [ "${1:-}" = --stats ]; then
     if [ "$#" -gt 2 ]; then
         printf 'Blad: stats przyjmuje co najwyzej jeden katalog.\n' >&2
         usage >&2
