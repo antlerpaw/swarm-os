@@ -231,6 +231,46 @@ def complete_mission(filename):
     print("Zakonczono misje: %s" % path)
 
 
+def reopen_mission(filename):
+    """Przywraca zakonczona misje pex i senis do kolejki."""
+    path = Path(filename)
+    temporary = None
+    try:
+        raw = path.read_bytes()
+        if len(raw) > MAX_BYTES:
+            raise InvalidSnapshot("plik przekracza limit 65536 bajtow")
+        obj = json.loads(raw.decode("utf-8"), object_pairs_hook=reject_duplicates)
+        if type(obj) is not dict or not {"text", "status", "priority", "created_at", "completed_at"}.issubset(obj):
+            raise InvalidSnapshot("wymagane pola to text, status, priority, created_at i completed_at")
+        text = obj["text"]
+        if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT or any(ord(c) < 32 or ord(c) == 127 for c in text):
+            raise InvalidSnapshot("text musi byc niepustym tekstem do 240 znakow bez znakow sterujacych")
+        if obj["status"] != "done":
+            raise InvalidSnapshot("ponownie otworzyc mozna tylko zakonczona misje")
+        if type(obj["priority"]) is not int or not 1 <= obj["priority"] <= 5:
+            raise InvalidSnapshot("priority musi byc liczba calkowita od 1 do 5")
+        created = _timestamp(obj["created_at"], "created_at")
+        completed = _timestamp(obj["completed_at"], "completed_at")
+        if completed < created:
+            raise InvalidSnapshot("completed_at nie moze byc wczesniejsze niz created_at")
+        obj["status"] = "todo"
+        del obj["completed_at"]
+        obj.pop("duration_seconds", None)
+        descriptor, name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+        temporary = Path(name)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as output:
+            json.dump(obj, output, ensure_ascii=False, indent=2)
+            output.write("\n")
+        os.replace(temporary, path)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, InvalidSnapshot) as error:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+        if isinstance(error, InvalidSnapshot):
+            raise
+        raise InvalidSnapshot("nie mozna otworzyc misji: " + str(error)) from error
+    print("Ponownie otwarto misje: %s" % path)
+
+
 def overdue_report(directory=None, days=7, output=None, now=None):
     """Raport otwartych misji starszych od progu, wedlug pilnosci."""
     if type(days) is not int or days < 0:
@@ -363,6 +403,8 @@ def main(arguments):
         add_mission(arguments[1], priority)
     elif len(arguments) == 2 and arguments[0] == "done":
         complete_mission(arguments[1])
+    elif len(arguments) == 2 and arguments[0] == "reopen":
+        reopen_mission(arguments[1])
     elif arguments and arguments[0] == "overdue":
         parser = argparse.ArgumentParser(prog="overdue", add_help=False)
         parser.add_argument("directory", nargs="?")

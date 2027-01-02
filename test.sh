@@ -309,6 +309,34 @@ EOF
     run_case 'seed ze znakiem kontrolnym kończy się kodem 2' 2 "$control_seed"
 fi
 
+# Ponowne otwarcie misji pex i senis zachowuje dane i usuwa stare czasy.
+mkdir "$tmpdir/reopen"
+cat >"$tmpdir/reopen/mission.json" <<'EOF'
+{"text":"Misja pex i senis","status":"done","priority":4,"created_at":"2026-01-01T00:00:00Z","completed_at":"2026-01-02T00:00:00Z","duration_seconds":86400,"extra":"zachowaj"}
+EOF
+run_case 'reopen przywraca zakonczona misje' 0 reopen "$tmpdir/reopen/mission.json"
+if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["status"]=="todo" and d["extra"]=="zachowaj" and "completed_at" not in d and "duration_seconds" not in d' "$tmpdir/reopen/mission.json"; then
+    pass 'reopen usuwa czasy i zachowuje pozostale dane'
+else
+    fail 'reopen usuwa czasy i zachowuje pozostale dane'
+fi
+run_case 'otwarta misja jest widoczna w stats' 0 stats "$tmpdir/reopen"
+if grep -q 'Status: todo=1' "$tmpdir/stdout" && grep -q 'Sredni czas: brak danych' "$tmpdir/stdout"; then
+    pass 'stats widzi otwarta misje bez starego czasu'
+else
+    fail 'stats widzi otwarta misje bez starego czasu'
+fi
+cp "$tmpdir/reopen/mission.json" "$tmpdir/before-reopen"
+run_case 'reopen odrzuca otwarta misje' 1 reopen "$tmpdir/reopen/mission.json"
+if cmp -s "$tmpdir/before-reopen" "$tmpdir/reopen/mission.json"; then pass 'blad reopen nie zmienia pliku'; else fail 'blad reopen nie zmienia pliku'; fi
+run_case 'ponownie otwarta misje mozna zakonczyc' 0 done "$tmpdir/reopen/mission.json"
+run_case 'reopen wymaga pliku' 2 reopen
+run_case 'reopen odrzuca brakujacy plik' 1 reopen "$tmpdir/nie-ma.json"
+printf '%s\n' '{"text":"x","status":"done","priority":3,"created_at":"2026-01-02","completed_at":"2026-01-01"}' >"$tmpdir/invalid-reopen.json"
+cp "$tmpdir/invalid-reopen.json" "$tmpdir/before-invalid"
+run_case 'reopen odrzuca bledna chronologie' 1 reopen "$tmpdir/invalid-reopen.json"
+if cmp -s "$tmpdir/before-invalid" "$tmpdir/invalid-reopen.json"; then pass 'bledny rekord pozostaje bez zmian'; else fail 'bledny rekord pozostaje bez zmian'; fi
+
 if [ "$failures" -ne 0 ]; then
     printf '%s test(ów) nie powiodło się.\n' "$failures" >&2
     exit 1

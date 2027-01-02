@@ -36,6 +36,11 @@ kończy się kodem 1, jeśli katalog zawiera błędne dane.
 tekst musi mieć 1–240 znaków i nie może zawierać znaków sterujących. Priorytet
 domyślnie wynosi 3. Misja jest zapisywana jako nowy plik JSON i pojawia się w `stats`.
 
+`reopen FILE` przywraca zakończoną misję do statusu `todo`, usuwając poprzedni
+czas zakończenia i czas trwania. Zapis jest atomowy; niepoprawne rekordy i misje
+już otwarte pozostają bez zmian. Polecenie działa również na pliku w archiwum,
+który można następnie przenieść do katalogu misji.
+
 `archive [KATALOG] [--output KATALOG]` przenosi poprawne misje ze statusem `done`
 do katalogu archiwum (domyślnie `KATALOG/archive`). Zachowuje pliki JSON bez
 zmiany treści i pomija misje otwarte. Błędne rekordy pozostają na miejscu,
